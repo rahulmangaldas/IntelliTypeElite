@@ -22,8 +22,8 @@ unrelated repos).
 - Public repo: https://github.com/rahulmangaldas/IntelliTypeElite
 
 ## Toolchain
-See `..\CLAUDE.md` (at `%USERPROFILE%\src\`) for the portable .NET SDK location and
-env vars — shared across this project and `HidDiscovery`.
+The .NET 10 SDK comes from mise (`dotnet` is on PATH); see `.claude/rules/dotnet-toolchain.md`
+under `%USERPROFILE%\src\` — shared across this project and `HidDiscovery`.
 
 ## Device
 Wireless Desktop Elite receiver: VID `0x045E`, PID `0x008A`. It's a composite HID
