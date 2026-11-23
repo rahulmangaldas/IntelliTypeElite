@@ -1,6 +1,6 @@
 using System.Diagnostics;
 using System.Globalization;
-using System.Net.NetworkInformation;
+using System.Net;
 using System.Runtime.InteropServices;
 
 namespace IntelliTypeElite;
@@ -124,9 +124,6 @@ internal sealed class MacModeDetector
         return onExit && IsShareMouseConnected();
     }
 
-    // ShareMouse's peer-to-peer TCP port (seen on both ends of its one connection).
-    private const int ShareMousePort = 6555;
-
     // How long a "is ShareMouse connected" answer is reused. Enumerating processes and
     // TCP connections is slow enough (tens of ms) to matter on a press that runs under
     // the HID listener's lock.
@@ -149,7 +146,8 @@ internal sealed class MacModeDetector
             if (_connectedHasValue && now - _connectedCheckedAt < ConnectedCacheMs)
                 return _connectedValue;
 
-            bool connected = IsShareMouseRunning() && HasShareMouseConnection();
+            var pids = GetShareMousePids();
+            bool connected = pids.Count > 0 && HasShareMouseConnection(pids);
             _connectedValue = connected;
             _connectedCheckedAt = now;
             _connectedHasValue = true;
@@ -157,32 +155,120 @@ internal sealed class MacModeDetector
         }
     }
 
-    private static bool IsShareMouseRunning()
+    private static HashSet<uint> GetShareMousePids()
     {
+        var pids = new HashSet<uint>();
         var processes = Process.GetProcessesByName("ShareMouse");
+        foreach (var process in processes)
+        {
+            pids.Add((uint)process.Id);
+            process.Dispose();
+        }
+
+        return pids;
+    }
+
+    // The port is not hard-coded: any established TCP connection owned by a ShareMouse
+    // process whose remote end is a LAN address counts as the link to the Mac. (Observed:
+    // ShareMouse listens on 6555 and the peer connects to it, but the port can differ per
+    // install, and the same process may also talk to the internet, which is excluded here
+    // by the LAN-address test.)
+    private static bool HasShareMouseConnection(HashSet<uint> pids)
+    {
+        foreach (var (remote, state, pid) in ReadTcpTable(AfInet))
+            if (state == MibTcpStateEstab && pids.Contains(pid) && IsLanAddress(remote))
+                return true;
+
+        foreach (var (remote, state, pid) in ReadTcpTable(AfInet6))
+            if (state == MibTcpStateEstab && pids.Contains(pid) && IsLanAddress(remote))
+                return true;
+
+        return false;
+    }
+
+    private static bool IsLanAddress(IPAddress address)
+    {
+        if (address.IsIPv4MappedToIPv6) address = address.MapToIPv4();
+        if (IPAddress.IsLoopback(address)) return false;
+
+        byte[] b = address.GetAddressBytes();
+        if (b.Length == 4)
+        {
+            return b[0] == 10
+                || (b[0] == 172 && b[1] >= 16 && b[1] <= 31)
+                || (b[0] == 192 && b[1] == 168)
+                || (b[0] == 169 && b[1] == 254);
+        }
+
+        // fe80::/10 link-local, fc00::/7 unique-local.
+        return address.IsIPv6LinkLocal || (b[0] & 0xFE) == 0xFC;
+    }
+
+    private const int AfInet = 2;
+    private const int AfInet6 = 23;
+    private const int TcpTableOwnerPidAll = 5;
+    private const uint MibTcpStateEstab = 5;
+    private const uint ErrorInsufficientBuffer = 122;
+
+    [DllImport("iphlpapi.dll", SetLastError = true)]
+    private static extern uint GetExtendedTcpTable(IntPtr table, ref int size, bool sort, int af, int tableClass, uint reserved);
+
+    // Rows of the system TCP table with owning PID: (remote address, state, pid).
+    // MIB_TCPROW_OWNER_PID is 24 bytes (state, localAddr, localPort, remoteAddr, remotePort, pid);
+    // MIB_TCP6ROW_OWNER_PID is 56 bytes (localAddr[16], scope, localPort, remoteAddr[16],
+    // scope, remotePort, state, pid). The table starts with a DWORD row count.
+    private static List<(IPAddress Remote, uint State, uint Pid)> ReadTcpTable(int af)
+    {
+        var rows = new List<(IPAddress, uint, uint)>();
+        int size = 0;
+        IntPtr buffer = IntPtr.Zero;
+
         try
         {
-            return processes.Length > 0;
+            uint result = GetExtendedTcpTable(buffer, ref size, false, af, TcpTableOwnerPidAll, 0);
+            for (int attempt = 0; attempt < 5 && result == ErrorInsufficientBuffer; attempt++)
+            {
+                if (buffer != IntPtr.Zero) Marshal.FreeHGlobal(buffer);
+                buffer = Marshal.AllocHGlobal(size);
+                result = GetExtendedTcpTable(buffer, ref size, false, af, TcpTableOwnerPidAll, 0);
+            }
+
+            if (result != 0 || buffer == IntPtr.Zero) return rows;
+
+            bool v6 = af == AfInet6;
+            int rowSize = v6 ? 56 : 24;
+            int count = Marshal.ReadInt32(buffer);
+
+            for (int i = 0; i < count; i++)
+            {
+                IntPtr row = buffer + 4 + i * rowSize;
+                IPAddress remote;
+                uint state, pid;
+
+                if (v6)
+                {
+                    var bytes = new byte[16];
+                    Marshal.Copy(row + 24, bytes, 0, 16);
+                    remote = new IPAddress(bytes, (uint)Marshal.ReadInt32(row + 40));
+                    state = (uint)Marshal.ReadInt32(row + 48);
+                    pid = (uint)Marshal.ReadInt32(row + 52);
+                }
+                else
+                {
+                    state = (uint)Marshal.ReadInt32(row);
+                    remote = new IPAddress((uint)Marshal.ReadInt32(row + 12));
+                    pid = (uint)Marshal.ReadInt32(row + 20);
+                }
+
+                rows.Add((remote, state, pid));
+            }
         }
         finally
         {
-            foreach (var process in processes)
-                process.Dispose();
-        }
-    }
-
-    private static bool HasShareMouseConnection()
-    {
-        foreach (var connection in IPGlobalProperties.GetIPGlobalProperties().GetActiveTcpConnections())
-        {
-            if (connection.State == TcpState.Established
-                && (connection.LocalEndPoint.Port == ShareMousePort || connection.RemoteEndPoint.Port == ShareMousePort))
-            {
-                return true;
-            }
+            if (buffer != IntPtr.Zero) Marshal.FreeHGlobal(buffer);
         }
 
-        return false;
+        return rows;
     }
 
     private void Build(LayoutConfig layout)
