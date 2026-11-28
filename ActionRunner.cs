@@ -319,17 +319,7 @@ internal sealed class ActionRunner
     // Accepts combos like "ctrl+alt+t" or a single key like "F5".
     private static void SendKeystroke(string combo)
     {
-        var parts = combo.Split('+', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        var vks = parts.Select(ToVirtualKey).ToList();
-        if (vks.Count == 0) return;
-
-        // A token that isn't a known key (typo, unsupported key) used to be dropped and the
-        // rest sent anyway -- "cmd+spcae" became a bare Win tap. Send nothing instead.
-        if (vks.Contains(0))
-        {
-            Logger.Write($"Unknown key in '{combo}' -- nothing sent");
-            return;
-        }
+        if (ParseCombo(combo) is not { } vks) return;
 
         // Navigation keys must carry the extended-key flag, otherwise Windows treats them
         // as their numpad twins (Left -> Numpad4, etc.).
@@ -348,8 +338,26 @@ internal sealed class ActionRunner
         SendInput((uint)sequence.Length, sequence, Marshal.SizeOf<INPUT>());
     }
 
+    // The virtual keys of a combo, in press order, or null if there's nothing to send.
+    internal static List<ushort>? ParseCombo(string combo)
+    {
+        var parts = combo.Split('+', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var vks = parts.Select(ToVirtualKey).ToList();
+        if (vks.Count == 0) return null;
+
+        // A token that isn't a known key (typo, unsupported key) used to be dropped and the
+        // rest sent anyway -- "cmd+spcae" became a bare Win tap. Send nothing instead.
+        if (vks.Contains(0))
+        {
+            Logger.Write($"Unknown key in '{combo}' -- nothing sent");
+            return null;
+        }
+
+        return vks;
+    }
+
     // PageUp/PageDown/End/Home/Left/Up/Right/Down (0x21-0x28), Insert, Delete.
-    private static bool IsExtendedKey(ushort vk) => vk is >= 0x21 and <= 0x28 or 0x2D or 0x2E;
+    internal static bool IsExtendedKey(ushort vk) => vk is >= 0x21 and <= 0x28 or 0x2D or 0x2E;
 
     // Runs a "Sequence" action's steps on a background task, so the HID reader thread
     // (which calls Execute while holding a lock) isn't blocked by the delays. Only one

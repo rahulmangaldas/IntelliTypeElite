@@ -26,7 +26,10 @@ internal static class Program
         try { fileUnblocker.UpdateConfig(config.FileUnblocker); }
         catch (Exception ex) { Logger.Write($"FileUnblocker.UpdateConfig failed: {ex.Message}"); }
 
-        using var configWatcher = new ConfigWatcher(configPath, listener, mouseDebouncer, fileUnblocker);
+        // Its event hook is delivered by this thread's message loop (Application.Run below).
+        using var uacResync = new UacResync(config.CursorRecovery);
+
+        using var configWatcher = new ConfigWatcher(configPath, listener, mouseDebouncer, fileUnblocker, uacResync);
 
         using var trayIcon = new NotifyIcon
         {

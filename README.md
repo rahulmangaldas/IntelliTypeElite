@@ -55,6 +55,16 @@ The second one launches a Mac app through Spotlight. Raise the `delayMs` values 
 
 Keys accepted in `keys` include `ctrl`, `alt`, `shift`, `win`/`cmd`, `enter`, `space`, `tab`, `esc`, `backspace`, `delete`, the arrow, `home`/`end` and `pageup`/`pagedown` keys, `[`, `]`, letters, digits and `F1`–`F24`. An unrecognized key sends nothing rather than part of the combo.
 
+### Invisible cursor after a UAC prompt
+
+If a UAC prompt appears on the PC while the mouse is on the Mac, ShareMouse can lose track: the PC's arrow stays invisible and ShareMouse still thinks the Mac is active. Turn on the optional fix:
+
+```json
+"cursorRecovery": { "enabled": true, "keys": ["esc", "esc"] }
+```
+
+When the prompt closes, the app checks the arrow once. If it's blank and ShareMouse is running, the app briefly focuses an invisible window of its own and sends `keys` to it, so they don't reach the app you were using. `keys` must match ShareMouse's shortcut for returning to this computer (double Esc by default); each entry is one press, such as `"esc"` or `"ctrl+alt+f1"`.
+
 ## Unblocking downloaded files
 
 Windows tags files that come from the internet with a "Mark of the Web", which is what triggers the "this file may be harmful" warnings and Protected View. The optional file unblocker removes that mark from safe file types (PDF, images, video and audio) in the folders you list, as soon as they appear, and leaves everything else (executables, scripts, Office files, archives) marked. It's off by default:

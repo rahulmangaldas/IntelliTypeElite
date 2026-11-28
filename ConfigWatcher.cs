@@ -8,11 +8,13 @@ internal sealed class ConfigWatcher : IDisposable
     private readonly HidListener _listener;
     private readonly MouseDebouncer _mouseDebouncer;
     private readonly FileUnblocker _fileUnblocker;
+    private readonly UacResync _uacResync;
     private readonly List<FileSystemWatcher> _watchers = new();
     private readonly System.Threading.Timer _debounce;
 
-    public ConfigWatcher(string path, HidListener listener, MouseDebouncer mouseDebouncer, FileUnblocker fileUnblocker)
+    public ConfigWatcher(string path, HidListener listener, MouseDebouncer mouseDebouncer, FileUnblocker fileUnblocker, UacResync uacResync)
     {
+        _uacResync = uacResync;
         _path = path;
         _listener = listener;
         _mouseDebouncer = mouseDebouncer;
@@ -87,6 +89,9 @@ internal sealed class ConfigWatcher : IDisposable
 
         try { _fileUnblocker.UpdateConfig(config.FileUnblocker); }
         catch (Exception ex) { Logger.Write($"FileUnblocker.UpdateConfig failed: {ex.Message}"); }
+
+        try { _uacResync.UpdateConfig(config.CursorRecovery); }
+        catch (Exception ex) { Logger.Write($"UacResync.UpdateConfig failed: {ex.Message}"); }
     }
 
     public void Dispose()

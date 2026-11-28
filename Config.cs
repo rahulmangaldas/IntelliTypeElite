@@ -150,6 +150,17 @@ internal sealed class FileUnblockerConfig
     [JsonPropertyName("sweepIntervalMinutes")] public int SweepIntervalMinutes { get; set; } = 120;
 }
 
+// ShareMouse workaround: after a UAC prompt, if the arrow cursor is left blank, sends
+// ShareMouse's "return to this computer" shortcut. See UacResync.
+internal sealed class CursorRecoveryConfig
+{
+    [JsonPropertyName("enabled")] public bool Enabled { get; set; } = false;
+
+    // Key presses sent one after another, each in the Keystroke combo syntax. Must match
+    // the shortcut set in ShareMouse.
+    [JsonPropertyName("keys")] public List<string> Keys { get; set; } = new() { "esc", "esc" };
+}
+
 internal sealed class LayoutConfig
 {
     // Absolute monitor layout shared with ShareMouse: rows top to bottom, items left to
@@ -171,6 +182,9 @@ internal sealed class RootConfig
 
     // Optional -- default has Enabled=false, same reasoning as mouseDebounce.
     [JsonPropertyName("fileUnblocker")] public FileUnblockerConfig FileUnblocker { get; set; } = new();
+
+    // Optional -- default has Enabled=false, same reasoning as mouseDebounce.
+    [JsonPropertyName("cursorRecovery")] public CursorRecoveryConfig CursorRecovery { get; set; } = new();
 
     // Optional -- absent means Mac mode is never detected.
     [JsonPropertyName("layout")] public LayoutConfig? Layout { get; set; }

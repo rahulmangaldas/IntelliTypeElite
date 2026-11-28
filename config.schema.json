@@ -71,6 +71,25 @@
         }
       }
     },
+    "cursorRecovery": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "ShareMouse workaround. If a UAC prompt appears while the Mac has the mouse, ShareMouse can be left thinking the Mac is still active, with the PC's arrow invisible. When enabled, the app checks the arrow once after the prompt closes and, if it is blank, sends ShareMouse's return shortcut ('keys') to an invisible window of its own. Optional; omit entirely to leave disabled.",
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "default": false,
+          "description": "Master switch. Off by default."
+        },
+        "keys": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string" },
+          "default": ["esc", "esc"],
+          "description": "ShareMouse's shortcut for returning to this computer: key presses sent one after another, each in the same combo syntax as a Keystroke action's 'keys'. An unknown key means nothing is sent."
+        }
+      }
+    },
     "mouseDebounce": {
       "type": "object",
       "additionalProperties": false,

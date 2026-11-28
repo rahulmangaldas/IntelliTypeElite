@@ -310,6 +310,10 @@
       "action": { "type": "Keystroke", "keys": "ctrl+p" }
     }
   ],
+  "cursorRecovery": {
+    "enabled": false,
+    "keys": ["esc", "esc"]
+  },
   "mouseDebounce": {
     "enabled": false,
     "buttons": [
